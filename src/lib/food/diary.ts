@@ -243,11 +243,13 @@ const fmtQty = (q: number) => {
  * How a food reads in the diary: "2 ביצים", "2 פרוסות לחם מלא", "150 גרם אורז", "חצי פיתה".
  * The grams in brackets and the word "יחידות" are left out (the calories are beside it).
  */
+const CONSTRUCT: Record<string, string> = { קערה: "קערת", פרוסה: "פרוסת", קופסה: "קופסת", שקית: "שקית", חפיסה: "חפיסת", שורה: "שורת", מנה: "מנת" };
+
 export function itemLabel(i: Pick<FoodItem, "item_name" | "quantity" | "unit">): string {
   if (!i.quantity) return i.item_name;
   const unit = (i.unit ?? "").replace(/\s*\(.*?\)\s*/g, "").trim();
   const q = fmtQty(i.quantity);
   if (!unit || unit === "יחידה" || unit === "יחידות") return i.quantity === 1 ? i.item_name : `${q} ${i.item_name}`;
-  // "כף טחינה", "קערה סלט": one of a unit reads without the 1.
-  return i.quantity === 1 ? `${unit} ${i.item_name}` : `${q} ${unit} ${i.item_name}`;
+  // "כף טחינה", "קערת סלט": one of a unit reads without the 1, in the construct form.
+  return i.quantity === 1 ? `${CONSTRUCT[unit] ?? unit} ${i.item_name}` : `${q} ${unit} ${i.item_name}`;
 }
