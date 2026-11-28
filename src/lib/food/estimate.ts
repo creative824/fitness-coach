@@ -20,10 +20,11 @@ export type EstimateResult =
  */
 export const MODELS = [
   process.env.GEMINI_MODEL?.trim(),
-  "gemini-2.5-flash",
-  "gemini-flash-latest",
+  // The light model first: it answers in about a second, which is what a food diary needs.
   "gemini-2.5-flash-lite",
   "gemini-flash-lite-latest",
+  "gemini-2.5-flash",
+  "gemini-flash-latest",
 ].filter((m, i, all): m is string => Boolean(m) && all.indexOf(m) === i);
 
 /** What a failed Gemini call means for the next step. Exported for tests. */
@@ -68,13 +69,30 @@ const SYSTEM = `אתה מבין תיאורי אוכל חופשיים בעברי�
 
 export type UnderstandMealResult = UnderstandResult | { ok: false; reason: "no_key" | "bad_key" | "busy" | "limit" };
 
+/**
+ * How long the whole read may take, over every model tried. The diary falls back to the
+ * database parser after this, so the user never waits more than a few seconds.
+ */
+export const AI_BUDGET_MS = 6_000;
+
 /** Sends only the meal text to Gemini and reads back what it understood (no totals). */
-export async function understandMeal(text: string): Promise<UnderstandMealResult> {
+export async function understandMeal(text: string, budgetMs = 25_000): Promise<UnderstandMealResult> {
   // Pasted keys often carry a space, a newline or quotes.
   const key = process.env.GEMINI_API_KEY?.trim().replace(/^["']|["']$/g, "");
   if (!key) return { ok: false, reason: "no_key" };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), budgetMs);
+  try {
+    return await readWithModels(text, key, ctrl.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function readWithModels(text: string, key: string, deadline: AbortSignal): Promise<UnderstandMealResult> {
   let last: UnderstandMealResult = { ok: false, reason: "failed" };
   for (const model of MODELS) {
+    if (deadline.aborted) return { ok: false, reason: "busy" };
     const body = JSON.stringify({
       systemInstruction: { parts: [{ text: SYSTEM }] },
       contents: [{ role: "user", parts: [{ text: text.slice(0, 1000) }] }],
@@ -85,7 +103,7 @@ export async function understandMeal(text: string): Promise<UnderstandMealResult
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": key },
         body,
-        signal: AbortSignal.timeout(25_000),
+        signal: deadline,
         cache: "no-store",
       });
       if (!res.ok) {
@@ -121,8 +139,8 @@ export async function understandMeal(text: string): Promise<UnderstandMealResult
  * portions and package sizes where an amount is missing. The ranges and the confidence say how
  * sure the count is.
  */
-export async function estimateMeal(text: string): Promise<EstimateResult> {
-  const u = await understandMeal(text);
+export async function estimateMeal(text: string, budgetMs?: number): Promise<EstimateResult> {
+  const u = await understandMeal(text, budgetMs);
   if (!u.ok) return u.reason === "limit" ? { ok: false, reason: "limit" } : { ok: false, reason: u.reason };
   const m = computeMeal(u.understanding);
   const items = itemsOf(m).flatMap((i) => {
