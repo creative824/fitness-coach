@@ -1,15 +1,20 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 /**
  * A bottom sheet: slides up over the screen on a phone, a centred panel on wider screens.
  * Closes with the X, Escape or a tap on the dimmed backdrop. Portalled to <body>.
  */
+const noop = () => () => {};
+
 export function Sheet({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
+  // False on the server and during hydration, true after: a sheet open on the first render (opened
+  // from a link) must not differ between the server HTML and the browser's first render.
+  const mounted = useSyncExternalStore(noop, () => true, () => false);
   useEffect(() => {
     if (!open) return;
     const prev = document.body.style.overflow;
@@ -23,7 +28,7 @@ export function Sheet({ open, onClose, title, children, footer }: { open: boolea
     };
   }, [open, onClose]);
 
-  if (!open || typeof document === "undefined") return null;
+  if (!open || !mounted) return null;
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" dir="rtl">
       <button type="button" aria-label="סגירה" tabIndex={-1} onClick={onClose} className="absolute inset-0 cursor-default bg-night/40 backdrop-blur-[2px]" />

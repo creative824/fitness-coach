@@ -1,10 +1,11 @@
-import { Lightbulb, Plus, Utensils } from "lucide-react";
+import { Lightbulb, Utensils } from "lucide-react";
 import Link from "next/link";
 
 const fmt = (n: number) => Math.round(n).toLocaleString("he-IL");
 
 /**
- * The food on the home screen: what was eaten today and the same two actions as the diary.
+ * The food on the home screen: what was eaten today and a meal idea. Adding is the floating
+ * "+ הוספת מנה" button.
  * No menu: nothing appears here that the user did not add.
  */
 export function HomeFood({ meals, kcal, protein, target, showNumbers }: { meals: number; kcal: number; protein: number; target: number | null; showNumbers: boolean }) {
@@ -37,13 +38,6 @@ export function HomeFood({ meals, kcal, protein, target, showNumbers }: { meals:
             "עדיין לא הוספת מנות להיום"
           )}
         </span>
-      </Link>
-      <Link
-        href="/progress?r=day&open=add"
-        className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-brand text-lg font-bold text-white hover:bg-brand-strong active:scale-[0.98]"
-      >
-        <Plus aria-hidden="true" className="size-6" strokeWidth={2.75} />
-        הוספת מנה
       </Link>
       <Link
         href="/progress?r=day&open=idea"

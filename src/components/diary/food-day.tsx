@@ -1,6 +1,6 @@
 "use client";
 
-import { Beef, Check, ChevronLeft, Lightbulb, Loader2, Plus, Send, X } from "lucide-react";
+import { Beef, Check, ChevronLeft, Lightbulb, Loader2, Send, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { confirmFoodLog } from "@/lib/food/actions";
@@ -74,14 +74,6 @@ export function FoodDay(p: FoodDayProps) {
         <div className="flex flex-col gap-2.5">
           <button
             type="button"
-            onClick={() => setAdding(true)}
-            className="inline-flex min-h-16 w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl bg-brand text-xl font-bold text-white shadow-[0_12px_28px_-12px_rgba(18,21,19,0.75)] hover:bg-brand-strong active:scale-[0.98]"
-          >
-            <Plus aria-hidden="true" className="size-7" strokeWidth={2.75} />
-            הוספת מנה
-          </button>
-          <button
-            type="button"
             onClick={() => setIdeas(true)}
             className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-surface font-medium shadow-[var(--shadow-card)] ring-1 ring-ink/[0.04] hover:bg-field active:scale-[0.98]"
           >
@@ -94,7 +86,14 @@ export function FoodDay(p: FoodDayProps) {
       <section aria-label="מה אכלתי" className="flex flex-col gap-4" aria-busy={pending}>
         {!groups.length ? (
           <p className="rounded-[var(--radius-card)] bg-surface p-5 text-center text-lg text-ink-muted shadow-[var(--shadow-card)] ring-1 ring-ink/[0.04]">
-            {p.isToday ? "עדיין לא הוספת מנות להיום. מתחילים?" : "לא נרשם אוכל ביום הזה."}
+            {p.isToday ? (
+              <>
+                עדיין לא הוספת מנות להיום. מתחילים?
+                <span className="mt-1 block text-sm">לחצו על ״+ הוספת מנה״ למטה.</span>
+              </>
+            ) : (
+              "לא נרשם אוכל ביום הזה."
+            )}
           </p>
         ) : null}
         {groups.map(({ g, meals }) => {
