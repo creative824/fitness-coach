@@ -52,7 +52,7 @@ export function CreateCompetitionForm({ defaultNickname }: { defaultNickname: st
         <TextField label="שם התחרות" value={name} onChange={setName} maxLength={40} placeholder="למשל: החבר׳ה מהעבודה" />
         <ChipGroup
           label="על מה מתחרים"
-          options={KINDS.map((k) => ({ value: k, label: KIND_INFO[k].title }))}
+          options={KINDS.filter((k) => k !== "water").map((k) => ({ value: k, label: KIND_INFO[k].title }))}
           value={[kind]}
           onChange={([k]) => k && setKind(k)}
         />

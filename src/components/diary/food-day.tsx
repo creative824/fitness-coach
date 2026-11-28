@@ -1,13 +1,13 @@
 "use client";
 
-import { Beef, Check, ChevronLeft, Lightbulb, Loader2, Send, X } from "lucide-react";
+import { Beef, Check, ChevronDown, Lightbulb, Loader2, Pencil, Send, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { confirmFoodLog } from "@/lib/food/actions";
 import { eatPlanned, removePlanned } from "@/lib/food/diary-actions";
 import { clockOf, foodsLine, itemLabel, kcalMid, summarize, type DiaryMeal } from "@/lib/food/diary";
 import { ideaBySlug, type PlannedIdea } from "@/lib/food/ideas";
-import { DIARY_MEALS, groupOf, MEAL_LABEL, totalsOf, type MealType } from "@/lib/food/items";
+import { DIARY_MEALS, groupOf, MEAL_EMOJI, MEAL_LABEL, totalsOf, type MealType } from "@/lib/food/items";
 import { AddMealSheet } from "./add-meal-sheet";
 import { EditMealSheet } from "./edit-meal-sheet";
 import { IdeaSheet, type IdeaContext } from "./idea-sheet";
@@ -25,6 +25,8 @@ export interface FoodDayProps {
   planned: PlannedIdea[];
   /** Opened from the home screen's buttons. */
   open?: "add" | "idea" | null;
+  /** On the home screen: the day's numbers are already in the card at the top. */
+  embedded?: boolean;
 }
 
 /**
@@ -68,7 +70,11 @@ export function FoodDay(p: FoodDayProps) {
 
   return (
     <>
-      <Header {...p} sum={sum} />
+      {p.embedded ? (
+        <h2 className="-mb-1 px-1 text-lg font-semibold">יום האוכל שלי</h2>
+      ) : (
+        <Header {...p} sum={sum} />
+      )}
 
       {p.isToday ? (
         <div className="flex flex-col gap-2.5">
@@ -83,7 +89,7 @@ export function FoodDay(p: FoodDayProps) {
         </div>
       ) : null}
 
-      <section aria-label="מה אכלתי" className="flex flex-col gap-4" aria-busy={pending}>
+      <section aria-label="מה אכלתי" className="flex flex-col gap-2.5" aria-busy={pending}>
         {!groups.length ? (
           <p className="rounded-[var(--radius-card)] bg-surface p-5 text-center text-lg text-ink-muted shadow-[var(--shadow-card)] ring-1 ring-ink/[0.04]">
             {p.isToday ? (
@@ -96,36 +102,22 @@ export function FoodDay(p: FoodDayProps) {
             )}
           </p>
         ) : null}
-        {groups.map(({ g, meals }) => {
-          const kcal = meals.filter((m) => m.status === "confirmed").reduce((a, m) => a + m.items.reduce((x, i) => x + kcalMid(i), 0), 0);
-          return (
-            <div key={g} className="flex flex-col gap-2">
-              <h2 className="flex items-baseline justify-between gap-2 px-1">
-                <span className="text-lg font-semibold">{MEAL_LABEL[g]}</span>
-                {p.showNumbers && kcal ? (
-                  <span className="text-sm text-ink-muted">
-                    <span className="num font-semibold text-ink">{fmt(kcal)}</span> קלוריות
-                  </span>
-                ) : null}
-              </h2>
-              {meals.map((m) => (
-                <MealCard
-                  key={m.id}
-                  meal={m}
-                  showNumbers={p.showNumbers}
-                  busy={pending}
-                  onEdit={() => setEditing(m)}
-                  onConfirm={() =>
-                    start(async () => {
-                      await confirmFoodLog(m.id);
-                      router.refresh();
-                    })
-                  }
-                />
-              ))}
-            </div>
-          );
-        })}
+        {groups.map(({ g, meals }) => (
+          <MealGroup
+            key={g}
+            group={g}
+            meals={meals}
+            showNumbers={p.showNumbers}
+            busy={pending}
+            onEdit={setEditing}
+            onConfirm={(id) =>
+              start(async () => {
+                await confirmFoodLog(id);
+                router.refresh();
+              })
+            }
+          />
+        ))}
       </section>
 
       {p.isToday && planned.length ? (
@@ -171,64 +163,135 @@ export function FoodDay(p: FoodDayProps) {
   );
 }
 
-function MealCard({ meal: m, showNumbers, busy, onEdit, onConfirm }: { meal: DiaryMeal & { source?: "web" | "telegram" }; showNumbers: boolean; busy: boolean; onEdit: () => void; onConfirm: () => void }) {
+/**
+ * One meal of the day ("ארוחת בוקר · 722 קלוריות"), closed by default. A tap opens it: every
+ * dish with its foods and their calories, and a way to edit or delete each dish.
+ */
+function MealGroup({
+  group,
+  meals,
+  showNumbers,
+  busy,
+  onEdit,
+  onConfirm,
+}: {
+  group: MealType;
+  meals: (DiaryMeal & { source?: "web" | "telegram" })[];
+  showNumbers: boolean;
+  busy: boolean;
+  onEdit: (m: DiaryMeal) => void;
+  onConfirm: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const kcal = meals.filter((m) => m.status === "confirmed").reduce((a, m) => a + m.items.reduce((x, i) => x + kcalMid(i), 0), 0);
+  const drafts = meals.some((m) => m.status === "draft");
+  const id = `meal-${group}`;
+  return (
+    <article className="overflow-hidden rounded-[var(--radius-card)] bg-surface shadow-[var(--shadow-card)] ring-1 ring-ink/[0.04]">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-controls={id}
+        className="flex min-h-16 w-full cursor-pointer items-center gap-3 px-4 py-3 text-start hover:bg-white"
+      >
+        <span aria-hidden="true" className="text-2xl">
+          {MEAL_EMOJI[group]}
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="text-lg leading-snug font-semibold">{MEAL_LABEL[group]}</span>
+          {drafts ? <span className="text-xs text-warning">ממתין לאישור</span> : null}
+        </span>
+        {showNumbers && kcal ? (
+          <span className="shrink-0 text-sm text-ink-muted">
+            <span className="num text-lg font-bold text-ink">{fmt(kcal)}</span> קל׳
+          </span>
+        ) : null}
+        <ChevronDown aria-hidden="true" className={`size-5 shrink-0 text-ink-faint transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open ? (
+        <div id={id} className="flex flex-col gap-3 border-t border-ink/5 px-4 pt-2 pb-3">
+          {meals.map((m) => (
+            <DishDetail key={m.id} meal={m} showNumbers={showNumbers} busy={busy} several={meals.length > 1} onEdit={() => onEdit(m)} onConfirm={() => onConfirm(m.id)} />
+          ))}
+        </div>
+      ) : null}
+    </article>
+  );
+}
+
+function DishDetail({
+  meal: m,
+  showNumbers,
+  busy,
+  several,
+  onEdit,
+  onConfirm,
+}: {
+  meal: DiaryMeal & { source?: "web" | "telegram" };
+  showNumbers: boolean;
+  busy: boolean;
+  several: boolean;
+  onEdit: () => void;
+  onConfirm: () => void;
+}) {
   const t = totalsOf(m.items);
   const kcal = m.items.reduce((a, i) => a + kcalMid(i), 0);
   const name = dishName(m.text, m.items);
   return (
-    <article className="relative">
-      <button
-        type="button"
-        onClick={onEdit}
-        className="flex w-full cursor-pointer flex-col gap-1.5 rounded-[var(--radius-card)] bg-surface p-4 text-start shadow-[var(--shadow-card)] ring-1 ring-ink/[0.04] transition-colors hover:bg-white active:scale-[0.99]"
-        aria-label={`${name}, ${clockOf(m.loggedAt)}, לעריכה או מחיקה`}
-      >
-        <span className="flex items-start justify-between gap-2">
-          <span className="leading-snug font-semibold">{name}</span>
-          <ChevronLeft aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink-faint" />
-        </span>
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-muted">
-          <span className="num">{clockOf(m.loggedAt)}</span>
-          <span>·</span>
-          <span>{MEAL_LABEL[groupOf(m.mealType)]}</span>
-          {m.source === "telegram" ? <Send aria-label="מטלגרם" className="size-3.5" /> : null}
-          {m.status === "draft" ? <span className="rounded-full bg-warning-soft px-2 py-0.5 text-xs text-warning">ממתין לאישור</span> : null}
-        </span>
-        <span className="mt-1 flex flex-col divide-y divide-ink/5 border-t border-ink/5">
-          {m.items.map((it, k) => (
-            <span key={k} className="flex min-h-9 items-center justify-between gap-3 py-1">
-              <span className="min-w-0 leading-snug">{itemLabel(it)}</span>
-              {showNumbers && it.kcal_min !== null ? (
-                <span className="shrink-0 text-sm text-ink-muted">
-                  <span className="num font-semibold text-ink">{fmt(kcalMid(it))}</span> קל׳
-                </span>
-              ) : null}
-            </span>
-          ))}
-        </span>
-        {showNumbers && m.items.some((i) => i.kcal_min !== null) ? (
-          <span className="flex items-baseline justify-between gap-2 border-t border-ink/10 pt-2 text-sm text-ink-muted">
-            <span>
-              <span className="num font-semibold text-ink">{fmt(t.protein ?? 0)}</span> גרם חלבון
-            </span>
-            <span>
-              סה״כ <span className="num text-lg font-bold text-ink">{fmt(kcal)}</span> קלוריות
-            </span>
+    <div className="flex flex-col gap-1">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-muted">
+        {several ? <span className="font-medium text-ink">{name}</span> : null}
+        <span className="num">{clockOf(m.loggedAt)}</span>
+        {m.source === "telegram" ? <Send aria-label="מטלגרם" className="size-3.5" /> : null}
+      </p>
+      <ul className="flex flex-col divide-y divide-ink/5">
+        {m.items.map((it, k) => (
+          <li key={k} className="flex min-h-9 items-center justify-between gap-3 py-1">
+            <span className="min-w-0 leading-snug">{itemLabel(it)}</span>
+            {showNumbers && it.kcal_min !== null ? (
+              <span className="shrink-0 text-sm text-ink-muted">
+                <span className="num font-semibold text-ink">{fmt(kcalMid(it))}</span> קל׳
+              </span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {showNumbers && m.items.some((i) => i.kcal_min !== null) ? (
+        <p className="flex items-baseline justify-between gap-2 border-t border-ink/10 pt-2 text-sm text-ink-muted">
+          <span>
+            <span className="num font-semibold text-ink">{fmt(t.protein ?? 0)}</span> גרם חלבון
           </span>
+          {several ? (
+            <span>
+              <span className="num font-semibold text-ink">{fmt(kcal)}</span> קלוריות
+            </span>
+          ) : null}
+        </p>
+      ) : null}
+      <div className="mt-1 flex gap-2">
+        {m.status === "draft" ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onConfirm}
+            className="inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-xl bg-accent-soft px-3 text-sm font-medium hover:brightness-95"
+          >
+            <Check aria-hidden="true" className="size-4" />
+            אישור
+          </button>
         ) : null}
-      </button>
-      {m.status === "draft" ? (
         <button
           type="button"
-          disabled={busy}
-          onClick={onConfirm}
-          className="absolute end-12 top-3 inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-lg bg-accent-soft px-2.5 text-sm font-medium hover:brightness-95"
+          onClick={onEdit}
+          aria-label={`עריכה או מחיקה של ${name}`}
+          className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-field px-3 text-sm font-medium hover:bg-line/70"
         >
-          <Check aria-hidden="true" className="size-4" />
-          אישור
+          <Pencil aria-hidden="true" className="size-4" />
+          עריכה
         </button>
-      ) : null}
-    </article>
+      </div>
+    </div>
   );
 }
 

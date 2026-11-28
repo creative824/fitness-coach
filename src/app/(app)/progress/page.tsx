@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ChevronLeft, ChevronRight, Dumbbell } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { DayBars } from "@/components/progress/day-bars";
 import { FoodDay, type FoodDayProps } from "@/components/diary/food-day";
 import { WeightCard } from "@/components/progress/weight-card";
@@ -26,7 +27,6 @@ export const metadata: Metadata = { title: s.title };
 
 type Range = "day" | "week" | "month";
 const RANGES: [Range, string][] = [
-  ["day", "יום"],
   ["week", "שבוע"],
   ["month", "חודש"],
 ];
@@ -66,10 +66,12 @@ async function Progress({ searchParams }: { searchParams: PageProps<"/progress">
   const user = await requireUser();
   const { date: today, minutes } = localDay(new Date());
   const sp = await searchParams;
-  const range: Range = sp.r === "week" || sp.r === "month" ? sp.r : "day";
+  const askedDay = typeof sp.d === "string" && DATE.test(sp.d) && sp.d < today ? sp.d : null;
+  // Today lives on the home screen; this page is the history: a past day, a week or a month.
+  if (sp.r === "day" && !askedDay) redirect(sp.open === "add" || sp.open === "idea" ? `/today?open=${sp.open}` : "/today");
+  const range: Range = sp.r === "day" ? "day" : sp.r === "month" ? "month" : "week";
   const back = range === "day" ? 0 : Math.min(24, Math.max(0, Number(sp.b) || 0));
-  const askedDay = typeof sp.d === "string" && DATE.test(sp.d) && sp.d <= today ? sp.d : today;
-  const [from, to] = rangeOf(range, today, back, askedDay);
+  const [from, to] = rangeOf(range, today, back, askedDay ?? today);
 
   const [ctx, p, food, logs, workouts, foodDay, scores] = await Promise.all([
     loadDayContext(user.id),
@@ -77,7 +79,7 @@ async function Progress({ searchParams }: { searchParams: PageProps<"/progress">
     loadFoodRange(user.id, from, to).catch(() => ({ tracking: true, days: {} as Awaited<ReturnType<typeof loadFoodRange>>["days"] })),
     loadDayLogRange(user.id, from, to),
     loadWorkoutDays(user.id, from, to),
-    range === "day" ? loadFoodDay(user.id, askedDay).catch(() => null) : Promise.resolve(null),
+    range === "day" && askedDay ? loadFoodDay(user.id, askedDay).catch(() => null) : Promise.resolve(null),
     loadScores(user.id, from, to).catch(() => new Map<string, SavedScore>()),
   ]);
   const target = ctx.showNumbers ? ctx.target : null;
@@ -102,7 +104,7 @@ async function Progress({ searchParams }: { searchParams: PageProps<"/progress">
         </nav>
       </header>
 
-      {range === "day" ? (
+      {range === "day" && askedDay ? (
         <DayView
           day={askedDay}
           today={today}
@@ -116,12 +118,12 @@ async function Progress({ searchParams }: { searchParams: PageProps<"/progress">
           diary={{
             ideaContext: { target, proteinTarget: protein, profile: ctx.profile, taste: ctx.taste, minutes },
             planned: ctx.planned,
-            open: sp.open === "add" || sp.open === "idea" ? sp.open : null,
+            open: null,
           }}
         />
       ) : (
         <PeriodView
-          range={range}
+          range={range === "month" ? "month" : "week"}
           back={back}
           from={from}
           to={to}
@@ -194,7 +196,7 @@ function DayView({
 }) {
   const minutes = acts.reduce((a, x) => a + x.min, 0);
   const label = day === today ? "היום" : day === addDays(today, -1) ? "אתמול" : dayName.format(new Date(`${day}T12:00:00Z`));
-  const next = day < today ? (addDays(day, 1) === today ? "/progress?r=day" : `/progress?r=day&d=${addDays(day, 1)}`) : null;
+  const next = addDays(day, 1) >= today ? "/today" : `/progress?r=day&d=${addDays(day, 1)}`;
   return (
     <>
       <Stepper label={label} prev={`/progress?r=day&d=${addDays(day, -1)}`} next={next} />

@@ -213,10 +213,7 @@ export function Questionnaire({ initial, initialStep }: { initial: OnboardingDra
       {key === "lifestyle" && (
         <Card className="flex flex-col gap-5">
           <ChipGroup label={f.activity_level} options={opts(ACTIVITY_LEVELS, o.activity_level)} value={draft.activity_level ? [draft.activity_level] : []} invalid={bad("activity_level")} onChange={(v) => set("activity_level", v[0] ?? null)} />
-          <div className="grid grid-cols-2 gap-4">
-            <NumberField label={f.sleep_hours} value={draft.sleep_hours} min={3} max={14} step={0.5} invalid={bad("sleep_hours")} onChange={(v) => set("sleep_hours", v)} />
-            <NumberField label={f.water_cups_now} value={draft.water_cups_now} min={0} max={20} invalid={bad("water_cups_now")} onChange={(v) => set("water_cups_now", v)} />
-          </div>
+          <NumberField label={f.sleep_hours} value={draft.sleep_hours} min={3} max={14} step={0.5} invalid={bad("sleep_hours")} onChange={(v) => set("sleep_hours", v)} />
           <ChipGroup label={`${f.busy_days} ${s.optional}`} options={dayOpts} value={draft.busy_days} multiple onChange={(v) => set("busy_days", [...v].sort())} />
         </Card>
       )}
@@ -345,7 +342,6 @@ function Summary({ draft, onEdit, onGoal }: { draft: OnboardingDraft; onEdit: (s
       items: [
         [f.activity_level, draft.activity_level ? o.activity_level[draft.activity_level] : "—"],
         [f.sleep_hours, String(draft.sleep_hours ?? "—")],
-        [f.water_cups_now, String(draft.water_cups_now ?? "—")],
       ],
     },
   ];

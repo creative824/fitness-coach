@@ -86,7 +86,8 @@ export const stepSchemas = {
   lifestyle: z.object({
     activity_level: z.enum(ACTIVITY_LEVELS),
     sleep_hours: z.number().min(3).max(14),
-    water_cups_now: z.int().min(0).max(20),
+    // Water is no longer tracked: kept for old answers, not asked.
+    water_cups_now: z.int().min(0).max(20).nullable(),
     busy_days: z.array(day).max(7),
   }),
 } as const;
