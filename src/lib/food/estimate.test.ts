@@ -23,7 +23,7 @@ describe("Gemini errors", () => {
     expect(classifyGeminiError(400, "Unknown name thinkingConfig")).toBe("next_model");
   });
 
-  it("asks the newest models for minimal thinking, and retries the same model without it if rejected", async () => {
+  it("asks the newest models for low thinking, and retries the same model without it if rejected", async () => {
     vi.stubEnv("GEMINI_API_KEY", "abc");
     const calls: { url: string; body: { generationConfig: { thinkingConfig?: unknown } } }[] = [];
     vi.stubGlobal(
@@ -37,7 +37,7 @@ describe("Gemini errors", () => {
     expect(r.ok).toBe(true);
     expect(calls).toHaveLength(2);
     expect(calls[0].url).toContain("gemini-3.8-flash");
-    expect(calls[0].body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: "minimal" });
+    expect(calls[0].body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: "low" });
     expect(calls[1].url).toBe(calls[0].url);
     expect(calls[1].body.generationConfig.thinkingConfig).toBeUndefined();
   });
