@@ -193,13 +193,7 @@ async function Today() {
         water={water ? { drank: water.logs.reduce((a, b) => a + b, 0), target: waterTarget, vesselMl: water.vesselMl, taskId: waterTask?.id ?? null } : null}
         weight={weight}
       />
-      <HomeFood
-        meals={(food?.logs ?? []).filter((l) => l.status === "confirmed").length}
-        kcal={mid(food?.totals.kcal) ?? 0}
-        protein={food?.totals.protein ?? 0}
-        target={ctx.showNumbers ? ctx.target : null}
-        showNumbers={ctx.showNumbers}
-      />
+      <HomeFood meals={(food?.logs ?? []).filter((l) => l.status === "confirmed").length} />
       <TodayWorkout
         initial={todayWorkout}
         title={own ? null : (w?.title ?? null)}

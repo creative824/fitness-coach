@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { confirmFoodLog } from "@/lib/food/actions";
 import { eatPlanned, removePlanned } from "@/lib/food/diary-actions";
-import { clockOf, foodsLine, kcalMid, summarize, type DiaryMeal } from "@/lib/food/diary";
+import { clockOf, foodsLine, itemLabel, kcalMid, summarize, type DiaryMeal } from "@/lib/food/diary";
 import { ideaBySlug, type PlannedIdea } from "@/lib/food/ideas";
 import { DIARY_MEALS, groupOf, MEAL_LABEL, totalsOf, type MealType } from "@/lib/food/items";
 import { AddMealSheet } from "./add-meal-sheet";
@@ -194,11 +194,26 @@ function MealCard({ meal: m, showNumbers, busy, onEdit, onConfirm }: { meal: Dia
           {m.source === "telegram" ? <Send aria-label="מטלגרם" className="size-3.5" /> : null}
           {m.status === "draft" ? <span className="rounded-full bg-warning-soft px-2 py-0.5 text-xs text-warning">ממתין לאישור</span> : null}
         </span>
+        <span className="mt-1 flex flex-col divide-y divide-ink/5 border-t border-ink/5">
+          {m.items.map((it, k) => (
+            <span key={k} className="flex min-h-9 items-center justify-between gap-3 py-1">
+              <span className="min-w-0 leading-snug">{itemLabel(it)}</span>
+              {showNumbers && it.kcal_min !== null ? (
+                <span className="shrink-0 text-sm text-ink-muted">
+                  <span className="num font-semibold text-ink">{fmt(kcalMid(it))}</span> קל׳
+                </span>
+              ) : null}
+            </span>
+          ))}
+        </span>
         {showNumbers && m.items.some((i) => i.kcal_min !== null) ? (
-          <span className="text-sm text-ink-muted">
-            <span className="num text-base font-bold text-ink">{fmt(kcal)}</span> קלוריות
-            {" · "}
-            <span className="num font-semibold text-ink">{fmt(t.protein ?? 0)}</span> גרם חלבון
+          <span className="flex items-baseline justify-between gap-2 border-t border-ink/10 pt-2 text-sm text-ink-muted">
+            <span>
+              <span className="num font-semibold text-ink">{fmt(t.protein ?? 0)}</span> גרם חלבון
+            </span>
+            <span>
+              סה״כ <span className="num text-lg font-bold text-ink">{fmt(kcal)}</span> קלוריות
+            </span>
           </span>
         ) : null}
       </button>
@@ -207,7 +222,7 @@ function MealCard({ meal: m, showNumbers, busy, onEdit, onConfirm }: { meal: Dia
           type="button"
           disabled={busy}
           onClick={onConfirm}
-          className="absolute end-12 bottom-3 inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-lg bg-accent-soft px-2.5 text-sm font-medium hover:brightness-95"
+          className="absolute end-12 top-3 inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-lg bg-accent-soft px-2.5 text-sm font-medium hover:brightness-95"
         >
           <Check aria-hidden="true" className="size-4" />
           אישור
