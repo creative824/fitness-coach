@@ -54,6 +54,9 @@ export function scoreBar(kind: Kind, score: number | null, best: number | null):
 }
 export const MAX_MEMBERS = 20;
 export const DURATIONS = [7, 14, 30] as const;
+/** A competition lasts 3 to 91 days (the table allows an end 2 to 90 days after the start). */
+export const MIN_DAYS = 3;
+export const MAX_DAYS = 91;
 
 export type Status = "upcoming" | "active" | "ended" | "cancelled";
 

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ArrowLeft, ClipboardList, LineChart, MessageCircle } from "lucide-react";
+import { ArrowLeft, ClipboardList, MessageCircle } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { FaceAvatar } from "@/components/ui/face-avatar";
@@ -9,6 +9,7 @@ import { DayProvider } from "@/components/home/day-context";
 import { FitnessCard, type SmallTask } from "@/components/home/fitness-card";
 import { TodayWorkout } from "@/components/workout/today-workout";
 import { DaySummary } from "@/components/home/day-summary";
+import { RangeNav } from "@/components/home/range-nav";
 import { DayExtras } from "@/components/home/day-extras";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState, LoadingState } from "@/components/ui/states";
@@ -177,6 +178,7 @@ async function Today({ searchParams }: { searchParams: PageProps<"/today">["sear
   return (
     <DayProvider eatenKcal={mid(food?.totals.kcal) ?? 0} eatenProtein={food?.totals.protein ?? 0} workout={{ done: doneBlocks, total: exCount }} activeMinutes={day.fitness.acts.reduce((a, x) => a + x.min, 0)}>
       <Header name={name} date={date} seed={user.id} avatar={ctx.draft.avatar} />
+      <RangeNav active="today" today={date} />
       <Suspense fallback={<div className="h-[76px] animate-pulse rounded-[var(--radius-card)] bg-white/60" aria-hidden="true" />}>
         <Competitions userId={user.id} today={date} me={{ seed: user.id, avatar: ctx.draft.avatar }} />
       </Suspense>
@@ -205,13 +207,6 @@ async function Today({ searchParams }: { searchParams: PageProps<"/today">["sear
       />
       <FitnessCard tasks={small} initial={day.fitness} weightKg={ctx.weightKg} saved={day.saved} />
       <DayExtras water={null} weight={weight} />
-      <Link
-        href="/progress?r=week"
-        className="inline-flex min-h-11 items-center justify-center gap-1.5 self-center rounded-full px-4 text-sm font-medium text-ink-muted hover:bg-surface hover:text-ink"
-      >
-        <LineChart aria-hidden="true" className="size-4" />
-        היסטוריה: שבוע, חודש ומשקל
-      </Link>
     </DayProvider>
   );
 }

@@ -7,7 +7,8 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ChipGroup, TextField } from "@/components/onboarding/fields";
 import { createCompetition } from "@/lib/competitions/actions";
-import { DURATIONS, KIND_INFO, KINDS, type Kind } from "@/lib/competitions/rules";
+import { KIND_INFO, KINDS, MAX_DAYS, MIN_DAYS, type Kind } from "@/lib/competitions/rules";
+import { addDays } from "@/lib/plan/week";
 
 const ERRORS = {
   invalid: "צריך שם לתחרות וכינוי.",
@@ -17,11 +18,16 @@ const ERRORS = {
 } as const;
 
 /** New competition: name, kind (with its formula), length, start day and a nickname. */
-export function CreateCompetitionForm({ defaultNickname }: { defaultNickname: string }) {
+export function CreateCompetitionForm({ defaultNickname, today }: { defaultNickname: string; today: string }) {
   const [name, setName] = useState("");
   const [kind, setKind] = useState<Kind>("weight_loss");
-  const [days, setDays] = useState<(typeof DURATIONS)[number]>(14);
   const [startTomorrow, setStartTomorrow] = useState(true);
+  const first = startTomorrow ? addDays(today, 1) : today;
+  const minEnd = addDays(first, MIN_DAYS - 1);
+  const maxEnd = addDays(first, MAX_DAYS - 1);
+  const [endDate, setEndDate] = useState(addDays(today, 14));
+  const end = endDate < minEnd ? minEnd : endDate > maxEnd ? maxEnd : endDate;
+  const days = Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${first}T00:00:00Z`)) / 86_400_000) + 1;
   const [nickname, setNickname] = useState(defaultNickname);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<{ id: string; code: string } | null>(null);
@@ -39,7 +45,7 @@ export function CreateCompetitionForm({ defaultNickname }: { defaultNickname: st
           const r = await createCompetition({
             name,
             kind,
-            days,
+            endDate: end,
             startTomorrow,
             nickname,
           });
@@ -61,12 +67,6 @@ export function CreateCompetitionForm({ defaultNickname }: { defaultNickname: st
           <p className="text-sm leading-relaxed">{KIND_INFO[kind].formula}</p>
         </div>
         <ChipGroup
-          label="משך"
-          options={DURATIONS.map((d) => ({ value: d, label: `${d} ימים` }))}
-          value={[days]}
-          onChange={([d]) => d && setDays(d)}
-        />
-        <ChipGroup
           label="מתי מתחילים"
           options={[
             { value: "tomorrow", label: "מחר" },
@@ -75,6 +75,20 @@ export function CreateCompetitionForm({ defaultNickname }: { defaultNickname: st
           value={[startTomorrow ? "tomorrow" : "today"]}
           onChange={([v]) => setStartTomorrow(v !== "today")}
         />
+        <label className="flex flex-col gap-1.5">
+          <span className="text-sm font-medium">עד מתי</span>
+          <input
+            type="date"
+            value={end}
+            min={minEnd}
+            max={maxEnd}
+            onChange={(e) => e.target.value && setEndDate(e.target.value)}
+            className="min-h-12 rounded-xl bg-field px-3 text-base ring-1 ring-line outline-none focus:ring-2 focus:ring-ink/25"
+          />
+          <span className="text-xs text-ink-muted">
+            סך הכול <span className="num">{days}</span> ימים, כולל היום האחרון.
+          </span>
+        </label>
         <TextField
           label="הכינוי שלך בטבלה"
           value={nickname}

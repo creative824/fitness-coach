@@ -7,14 +7,15 @@ import { createClient } from "@/lib/supabase/server";
 import { localDay } from "@/lib/water/time";
 import { addDays } from "@/lib/plan/week";
 import { hashInviteCode, newInviteCode, normaliseCode } from "./code";
-import { DURATIONS, KINDS } from "./rules";
+import { KINDS, MAX_DAYS, MIN_DAYS } from "./rules";
 
 const nickname = z.string().trim().min(1).max(30);
 
 const createSchema = z.object({
   name: z.string().trim().min(1).max(40),
   kind: z.enum(KINDS),
-  days: z.union(DURATIONS.map((d) => z.literal(d)) as [z.ZodLiteral<7>, z.ZodLiteral<14>, z.ZodLiteral<30>]),
+  /** The last day of the competition (any date the user picks), YYYY-MM-DD. */
+  endDate: z.iso.date(),
   startTomorrow: z.boolean(),
   nickname,
 });
@@ -29,13 +30,14 @@ export async function createCompetition(input: z.input<typeof createSchema>): Pr
   const d = parsed.data;
   const today = localDay(new Date()).date;
   const start = d.startTomorrow ? addDays(today, 1) : today;
+  if (d.endDate < addDays(start, MIN_DAYS - 1) || d.endDate > addDays(start, MAX_DAYS - 1)) return { ok: false, reason: "invalid" };
   const code = newInviteCode();
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("create_leaderboard", {
     p_name: d.name,
     p_kind: d.kind,
     p_start: start,
-    p_end: addDays(start, d.days - 1),
+    p_end: d.endDate,
     p_display_name: d.nickname,
     p_code_hash: hashInviteCode(code),
   });
