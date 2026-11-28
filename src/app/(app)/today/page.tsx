@@ -9,6 +9,7 @@ import { DayProvider } from "@/components/home/day-context";
 import { FitnessCard, type SmallTask } from "@/components/home/fitness-card";
 import { TodayWorkout } from "@/components/workout/today-workout";
 import { DaySummary } from "@/components/home/day-summary";
+import { RangeNav } from "@/components/home/range-nav";
 import { DayExtras } from "@/components/home/day-extras";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState, LoadingState } from "@/components/ui/states";
@@ -18,10 +19,10 @@ import { loadScores } from "@/lib/day/score-data";
 import { minutesFor, smartTasks, tasksByIds, type SmartTaskInput, type SmartTaskKind } from "@/lib/day/smart-tasks";
 import { requireUser } from "@/lib/data/user";
 import { loadFoodDay } from "@/lib/food/data";
-import { HomeFood } from "@/components/diary/home-food";
+import { FoodDay } from "@/components/diary/food-day";
 import { getDictionary } from "@/lib/i18n/he";
 import { loadDayLog, loadDayLogRange, rememberTasks } from "@/lib/menu/data";
-import { generateWeekPlan, loadDayTasks, loadWeek } from "@/lib/plan/data";
+import { generateWeekPlan, loadWeek } from "@/lib/plan/data";
 import { PER_SIDE } from "@/lib/plan/duration";
 import { loadWorkoutPool, type WorkoutPool } from "@/lib/workout/data";
 import type { ExerciseCard } from "@/lib/workout/today";
@@ -29,8 +30,6 @@ import { groupOf, type WorkoutItem } from "@/lib/workout/build";
 import { addDays, weekdayOf, weekStartOf } from "@/lib/plan/week";
 import { bmiOf } from "@/lib/progress/bmi";
 import { loadRecentWeights } from "@/lib/progress/data";
-import { loadWaterToday } from "@/lib/water/data";
-import { dailyWaterTargetMl } from "@/lib/water/plan";
 import { localDay } from "@/lib/water/time";
 
 const t = getDictionary();
@@ -40,10 +39,10 @@ export const metadata: Metadata = { title: s.title };
 
 const longDate = new Intl.DateTimeFormat("he-IL", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
-export default function TodayPage() {
+export default function TodayPage({ searchParams }: PageProps<"/today">) {
   return (
     <Suspense fallback={<LoadingState label={t.common.loading} />}>
-      <Today />
+      <Today searchParams={searchParams} />
     </Suspense>
   );
 }
@@ -54,8 +53,9 @@ const mid = (r: [number, number] | null | undefined) => (r ? Math.round((r[0] + 
  * The one screen to follow the day: competitions, today's / this week's status, the food of the
  * day and the workout. Everything else is one tap away.
  */
-async function Today() {
+async function Today({ searchParams }: { searchParams: PageProps<"/today">["searchParams"] }) {
   const user = await requireUser();
+  const sp = await searchParams;
   const { date, minutes } = localDay(new Date());
   const ctx = await loadDayContext(user.id);
   const name = ctx.draft.display_name;
@@ -81,12 +81,10 @@ async function Today() {
 
   const weekStart = weekStartOf(date);
   // Everything at once: one round of requests instead of a chain.
-  const tasksOf = () => loadDayTasks(user.id, date).catch(() => ({ hasPlan: false, tasks: [] as Awaited<ReturnType<typeof loadDayTasks>>["tasks"] }));
-  let [week, tasks] = await Promise.all([loadWeek(user.id, weekStart).catch(() => null), tasksOf()]);
+  let week = await loadWeek(user.id, weekStart).catch(() => null);
   const rest = Promise.all([
     loadDayLog(user.id, date),
     loadFoodDay(user.id, date).catch(() => null),
-    loadWaterToday(user.id).catch(() => null),
     ctx.hideWeight ? Promise.resolve([]) : loadRecentWeights(user.id, date).catch(() => []),
     loadScores(user.id, addDays(date, -7), addDays(date, -1)).catch(() => new Map()),
     loadWorkoutPool(ctx.draft).catch((): WorkoutPool => ({ pool: [], cards: {}, ids: new Map() })),
@@ -96,9 +94,9 @@ async function Today() {
   // The week's plan is made on its own the first time the week is opened.
   if (!week) {
     const made = await generateWeekPlan(user.id, weekStart).catch(() => null);
-    if (made?.ok) [week, tasks] = await Promise.all([loadWeek(user.id, weekStart).catch(() => null), tasksOf()]);
+    if (made?.ok) week = await loadWeek(user.id, weekStart).catch(() => null);
   }
-  const [day, food, water, weights, scores, pool, past7, yFood] = await rest;
+  const [day, food, weights, scores, pool, past7, yFood] = await rest;
   const past = [...scores.values()].map((x) => x.score);
   const history = { yesterday: scores.get(addDays(date, -1))?.score ?? null, weekAvg: past.length ? Math.round(past.reduce((a, b) => a + b, 0) / past.length) : null };
 
@@ -174,26 +172,29 @@ async function Today() {
       (t.kind === "protein_half" && Boolean(t.grams) && (food?.totals.protein ?? 0) >= (t.grams ?? 0)),
   }));
 
-  const waterTask = tasks.tasks.find((x) => x.type === "water") ?? null;
-  const waterTarget = water
-    ? dailyWaterTargetMl({ weightKg: water.weightKg, workoutToday: Boolean(todayWorkout), medicalRestriction: water.medicalRestriction })
-    : null;
-
   const protein = ctx.protein;
   const weight = ctx.hideWeight ? null : { history: weights, startKg: ctx.draft.weight_kg ?? ctx.weightKg, heightCm: ctx.heightCm, today: date };
 
   return (
     <DayProvider eatenKcal={mid(food?.totals.kcal) ?? 0} eatenProtein={food?.totals.protein ?? 0} workout={{ done: doneBlocks, total: exCount }} activeMinutes={day.fitness.acts.reduce((a, x) => a + x.min, 0)}>
       <Header name={name} date={date} seed={user.id} avatar={ctx.draft.avatar} />
+      <RangeNav active="today" today={date} />
       <Suspense fallback={<div className="h-[76px] animate-pulse rounded-[var(--radius-card)] bg-white/60" aria-hidden="true" />}>
         <Competitions userId={user.id} today={date} me={{ seed: user.id, avatar: ctx.draft.avatar }} />
       </Suspense>
       <DaySummary target={ctx.showNumbers ? ctx.target : null} proteinTarget={protein} minutes={minutes} history={history} persist={day.saved} />
-      <DayExtras
-        water={water ? { drank: water.logs.reduce((a, b) => a + b, 0), target: waterTarget, vesselMl: water.vesselMl, taskId: waterTask?.id ?? null } : null}
-        weight={weight}
+      <FoodDay
+        embedded
+        dateLabel={longDate.format(new Date(`${date}T12:00:00Z`))}
+        isToday
+        meals={(food?.logs ?? []).map((l) => ({ id: l.id, mealType: l.mealType, text: l.text, loggedAt: l.loggedAt, status: l.status, items: l.items, source: l.source }))}
+        target={ctx.showNumbers ? ctx.target : null}
+        proteinTarget={protein}
+        showNumbers={ctx.showNumbers}
+        ideaContext={{ target: ctx.showNumbers ? ctx.target : null, proteinTarget: protein, profile: ctx.profile, taste: ctx.taste, minutes }}
+        planned={ctx.planned}
+        open={sp.open === "add" || sp.open === "idea" ? sp.open : null}
       />
-      <HomeFood meals={(food?.logs ?? []).filter((l) => l.status === "confirmed").length} />
       <TodayWorkout
         initial={todayWorkout}
         title={own ? null : (w?.title ?? null)}
@@ -205,6 +206,7 @@ async function Today() {
         saved={day.saved}
       />
       <FitnessCard tasks={small} initial={day.fitness} weightKg={ctx.weightKg} saved={day.saved} />
+      <DayExtras water={null} weight={weight} />
     </DayProvider>
   );
 }

@@ -3,16 +3,15 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
-import { Home, LineChart, MessageCircle, Trophy, UserRound } from "lucide-react";
+import { Home, MessageCircle, Trophy, UserRound } from "lucide-react";
 import { Logo } from "@/components/ui/logo";
 import { getDictionary } from "@/lib/i18n/he";
 
 const t = getDictionary();
 
-/** Four places, one tap each: home (with today's workout), tracking, competitions and the profile. The coach opens from home. */
+/** Three places, one tap each: home (the whole day, food included), competitions and the profile. History and the coach open from home. */
 const items = [
   { href: "/today", label: t.nav.today, Icon: Home },
-  { href: "/progress", label: t.nav.progress, Icon: LineChart },
   { href: "/competitions", label: t.nav.competitions, Icon: Trophy },
   { href: "/profile", label: t.nav.profile, Icon: UserRound },
 ] as const;

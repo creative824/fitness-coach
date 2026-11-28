@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-/** The food diary now lives in tracking ("יום האוכל שלי"); old links land there. */
+/** The food diary lives on the home screen ("יום האוכל שלי"); old links land there. */
 export default function FoodPage() {
-  redirect("/progress?r=day");
+  redirect("/today");
 }

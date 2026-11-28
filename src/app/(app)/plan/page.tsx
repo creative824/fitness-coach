@@ -170,7 +170,7 @@ async function Plan({ searchParams }: { searchParams: PageProps<"/plan">["search
       <Card className="flex flex-col gap-3">
         <h3 className="font-semibold">{s.habitsTitle}</h3>
         <ul className="flex flex-col gap-2">
-          {day.habits.map((h, i) => {
+          {day.habits.filter((h) => h.type !== "water").map((h, i) => {
             const Icon = HABIT_ICON[h.type];
             return (
               <li key={i} className="flex items-center gap-3">
@@ -188,17 +188,10 @@ async function Plan({ searchParams }: { searchParams: PageProps<"/plan">["search
       <Card className="flex flex-col gap-3">
         <h3 className="font-semibold">{s.whyTitle}</h3>
         <p className="text-sm leading-relaxed text-ink-muted">{plan.explanation}</p>
-        <dl className="grid grid-cols-3 gap-2 text-center">
+        <dl className="grid grid-cols-2 gap-2 text-center">
           <div className="rounded-xl bg-field p-3">
             <dt className="text-xs text-ink-muted">{s.targets.workouts}</dt>
             <dd className="num text-lg font-semibold">{plan.targets.workouts_per_week}</dd>
-          </div>
-          <div className="rounded-xl bg-field p-3">
-            <dt className="flex items-center justify-center text-xs text-ink-muted">
-              {s.targets.water}
-              <InfoButton topic="water" personal={personalNote("water", ctx)} />
-            </dt>
-            <dd className="num text-lg font-semibold">{plan.targets.water_ml ? (plan.targets.water_ml / 1000).toFixed(1) : "—"}</dd>
           </div>
           <div className="rounded-xl bg-field p-3">
             <dt className="flex items-center justify-center text-xs text-ink-muted">

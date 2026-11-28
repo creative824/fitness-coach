@@ -5,7 +5,7 @@ import { estimateText } from "@/lib/food/estimate-text";
 import { DAILY_ESTIMATE_LIMIT } from "@/lib/food/limits";
 import { totalsOf, type FoodItem } from "@/lib/food/items";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { DEFAULT_VESSEL_ML, dailyWaterTargetMl } from "@/lib/water/plan";
+import { DEFAULT_VESSEL_ML } from "@/lib/water/plan";
 import { localDay } from "@/lib/water/time";
 import { send, tg } from "./api";
 import { parseIntent, type Intent } from "./intent";
@@ -26,7 +26,6 @@ const TASK_POINTS_NOTE = "נק׳";
 const HELP = `אפשר לכתוב לי במילים פשוטות, למשל:
 • אכלתי סנדוויץ' עם טונה
 • עשיתי 20 דקות הליכה
-• שתיתי 500 מ״ל מים
 • מה נשאר לי היום?
 • כמה קלוריות אכלתי היום?
 
@@ -107,7 +106,8 @@ async function handleIntent(db: SupabaseClient, userId: string, chatId: number, 
       return send(chatId, "הבוט נותק מהחשבון. הנתונים שכבר נרשמו נשארים באתר. אפשר לחבר שוב בכל זמן מהפרופיל.");
     }
     case "water":
-      return logWater(db, userId, chatId, date, intent.ml);
+      // Water is no longer tracked in the app: say so instead of logging it.
+      return send(chatId, "מעקב מים כבר לא חלק מהאפליקציה, אז לא רשמתי את זה. אפשר לכתוב לי מה אכלת או איזו פעילות עשית.");
     case "activity":
       return logActivity(db, userId, chatId, date, intent);
     case "remaining":
@@ -136,35 +136,6 @@ async function markDone(db: SupabaseClient, userId: string, task: Task): Promise
   const { error } = await db.rpc("set_task_outcome_as", { p_user: userId, p_task_id: task.id, p_outcome: "done" });
   if (error) console.error("telegram task", error.message);
   return !error;
-}
-
-async function logWater(db: SupabaseClient, userId: string, chatId: number, date: string, ml: number) {
-  if (ml < 50 || ml > 3000) return send(chatId, "אפשר לרשום בין 50 ל-3,000 מ״ל בכל הודעה.");
-  // The site stores up to 2 litres per row; a larger amount is split.
-  const rows = ml > 2000 ? [2000, ml - 2000].filter((v) => v >= 50) : [ml];
-  const { error } = await db.from("water_logs").insert(rows.map((amount_ml) => ({ user_id: userId, date, amount_ml })));
-  if (error) return send(chatId, "לא הצלחתי לרשום את המים. נסו שוב בעוד רגע.");
-
-  const [{ data: logs }, { data: profile }, tasks] = await Promise.all([
-    db.from("water_logs").select("amount_ml").eq("user_id", userId).eq("date", date),
-    db.from("profiles").select("weight_kg, safety_flags").eq("user_id", userId).maybeSingle(),
-    todayTasks(db, userId, date),
-  ]);
-  const total = (logs ?? []).reduce((s, l) => s + (l as { amount_ml: number }).amount_ml, 0);
-  const p = profile as { weight_kg: number | null; safety_flags: { answers?: Record<string, boolean | null> } | null } | null;
-  const answers = p?.safety_flags?.answers ?? {};
-  const target = dailyWaterTargetMl({
-    weightKg: p?.weight_kg ? Number(p.weight_kg) : null,
-    workoutToday: tasks.some((t) => t.type === "workout"),
-    medicalRestriction: Boolean(answers.medical_condition || answers.medical_restriction),
-  });
-  let extra = "";
-  const waterTask = tasks.find((t) => t.type === "water" && t.status === "pending");
-  if (target && total >= target && waterTask && (await markDone(db, userId, waterTask))) {
-    extra = `\nהגעת ליעד המים של היום! +${waterTask.points} ${TASK_POINTS_NOTE} 💧`;
-  }
-  const progress = target ? ` מתוך כ-${target.toLocaleString("he-IL")} מ״ל` : "";
-  return send(chatId, `נרשמו ${ml.toLocaleString("he-IL")} מ״ל. היום שתית ${total.toLocaleString("he-IL")} מ״ל${progress}.${extra}`);
 }
 
 async function logActivity(db: SupabaseClient, userId: string, chatId: number, date: string, a: Extract<Intent, { kind: "activity" }>) {

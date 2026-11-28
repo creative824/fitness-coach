@@ -43,7 +43,7 @@ export function DaySummary({
   target,
   proteinTarget,
   minutes,
-  trackHref = "/progress?r=day",
+  trackHref = null,
   history,
   persist = false,
 }: {
@@ -52,7 +52,7 @@ export function DaySummary({
   proteinTarget: number | null;
   /** Minutes since local midnight on the server, until the client knows. */
   minutes: number;
-  /** Where the calorie and protein cards lead (null: not links, as in the demo). */
+  /** Where the title leads (null: not a link). */
   trackHref?: string | null;
   /** Earlier scores to compare with (saved on their own days). */
   history?: { yesterday: number | null; weekAvg: number | null };
