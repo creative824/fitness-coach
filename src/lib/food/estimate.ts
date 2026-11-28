@@ -47,11 +47,11 @@ export function classifyGeminiError(status: number, body: string): "bad_key" | "
 /**
  * Fast answers: Gemini models think by default, which adds seconds and can hit the timeout
  * (gemini-flash-latest timed out at 25 s in production; the call now gives up after 12 s so the rule parser answers sooner). 2.5 takes a token budget, 3.x and the
- * "-latest" aliases take a level. A model that rejects the option is retried without it.
+ * "-latest" aliases take a level. gemini-3.8-flash rejects "minimal", so "low". A model that rejects the option is retried without it.
  */
 export function thinkingFor(model: string) {
   if (model.startsWith("gemini-2.5")) return { thinkingConfig: { thinkingBudget: 0 } };
-  if (/^gemini-[3-9]/.test(model) || model.endsWith("-latest")) return { thinkingConfig: { thinkingLevel: "minimal" } };
+  if (/^gemini-[3-9]/.test(model) || model.endsWith("-latest")) return { thinkingConfig: { thinkingLevel: "low" } };
   return {};
 }
 
