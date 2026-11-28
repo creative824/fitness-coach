@@ -45,6 +45,14 @@ export function DayProvider({
 }) {
   const [eaten, setEaten] = useState(eatenKcal);
   const [protein, setProtein] = useState(eatenProtein);
+  // A dish added from the floating button saves on the server and refreshes the page: the new
+  // totals arrive as props, and the cards at the top follow them.
+  const [fromServer, setFromServer] = useState({ eatenKcal, eatenProtein });
+  if (fromServer.eatenKcal !== eatenKcal || fromServer.eatenProtein !== eatenProtein) {
+    setFromServer({ eatenKcal, eatenProtein });
+    setEaten(eatenKcal);
+    setProtein(eatenProtein);
+  }
   const [w, setW] = useState(workout);
   const [mins, setMins] = useState(activeMinutes);
   const [actions, setActions] = useState({ done: 0, total: 0 });
