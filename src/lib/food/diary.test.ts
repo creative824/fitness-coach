@@ -66,7 +66,7 @@ describe("changing amounts", () => {
 });
 
 describe("free text through the food engine", () => {
-  it("counts the example meal from the database, with the salad as one item", async () => {
+  it("without the AI, counts the example meal from the database, with the salad as one item", async () => {
     const text = "אכלתי 2 ביצים, 2 פרוסות לחם מלא, סלט עם מלפפון ועגבנייה וכף טחינה.";
     const ai = vi.fn(async () => true);
     const a = await analyzeText(text, ai);
@@ -146,27 +146,83 @@ describe("a unit with ו starts the next food", () => {
   });
 });
 
-describe("when the AI joins in", () => {
-  const c = async (text: string) => (await import("./analyze")).complexity(text, parseFood(text));
-  it("leaves clear meals to the database", async () => {
-    expect((await c("2 ביצים, 2 פרוסות לחם מלא וכף טחינה")).complex).toBe(false);
-    expect((await c("חזה עוף, אורז וסלט")).complex).toBe(false);
-  });
-  it("asks the AI about recipes, restaurant plates, unknown words and mixed dishes", async () => {
-    expect(await c("הכנתי עוגת שוקולד ויצאו 12 פרוסות, אכלתי 2")).toMatchObject({ complex: true, reason: "recipe" });
-    expect(await c("מנה של פסטה ברוטב שמנת במסעדה")).toMatchObject({ complex: true });
-    expect(await c("2 ביצים וקרפלאך")).toMatchObject({ complex: true, reason: "unknown" });
-  });
-  it("sends the whole text for a complex meal and uses the AI's foods", async () => {
+describe("the AI reads first when there is a key", () => {
+  const reply = {
+    not_food: false,
+    dish: "ארוחת בוקר",
+    kind: "single",
+    ingredients: [
+      { name: "ביצים", qty: 2, unit: "pc", approx: false, kcal_100: 143, protein_100: 12.6, carbs_100: 0.7, fat_100: 9.5 },
+      { name: "שמן", qty: 1, unit: "tsp", approx: false, kcal_100: 884, protein_100: 0, carbs_100: 0, fat_100: 100 },
+      { name: "פיתה", qty: 2, unit: "pc", approx: false, kcal_100: 275, protein_100: 9, carbs_100: 55, fat_100: 1.2 },
+      { name: "סלט ירקות", qty: 0.7, unit: "bowl", approx: false, kcal_100: 22, protein_100: 1, carbs_100: 4.5, fat_100: 0.2 },
+      { name: "מיץ תפוזים", qty: 0.5, unit: "cup", approx: false, kcal_100: 45, protein_100: 0.7, carbs_100: 10.4, fat_100: 0.2 },
+    ],
+    yield_min: null,
+    yield_max: null,
+    unit_name: null,
+    eaten_min: null,
+    eaten_max: null,
+  };
+  it("sends the whole text and counts what it understood from the database", async () => {
     const before = process.env.GEMINI_API_KEY;
     process.env.GEMINI_API_KEY = "k";
-    const reply = { not_food: false, dish: "עוגה", kind: "recipe", ingredients: [{ name: "קמח", qty: 200, unit: "g", approx: false, kcal_100: 364, protein_100: 10, carbs_100: 76, fat_100: 1 }], yield_min: 10, yield_max: 10, unit_name: "פרוסות", eaten_min: 2, eaten_max: 2 };
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(reply) }] } }] }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const a = await analyzeText("הכנתי עוגה מ-200 גרם קמח, יצאו 10 פרוסות ואכלתי 2", async () => true);
+    const text = "אכלתי חביתה של 2 ביצים\n2 פיתות\nסלט קטן\nחצי כוס מיץ תפוזים";
+    const a = await analyzeText(text, async () => true);
     process.env.GEMINI_API_KEY = before;
-    expect(fetchMock).toHaveBeenCalled();
     expect(a.usedAi).toBe(true);
-    expect(JSON.stringify(fetchMock.mock.calls[0])).toContain("יצאו 10 פרוסות");
+    expect(JSON.stringify(fetchMock.mock.calls[0])).toContain("חביתה של 2 ביצים");
+    expect(a.items.map((i) => i.item_name)).toEqual(expect.arrayContaining(["ביצים", "פיתה", "מיץ תפוזים"]));
+    const kcal = a.items.reduce((s, i) => s + ((i.kcal_min ?? 0) + (i.kcal_max ?? 0)) / 2, 0);
+    expect(kcal).toBeGreaterThan(450);
+    expect(kcal).toBeLessThan(800);
+  });
+  it("falls back to the database parser when the AI is busy", async () => {
+    const before = process.env.GEMINI_API_KEY;
+    process.env.GEMINI_API_KEY = "k";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("busy", { status: 503 })));
+    const a = await analyzeText("אכלתי חביתה של 2 ביצים\n2 פיתות", async () => true);
+    process.env.GEMINI_API_KEY = before;
+    expect(a.usedAi).toBe(false);
+    expect(a.items.map((i) => [i.item_name, i.quantity])).toEqual([
+      ["חביתה (2 ביצים)", 1],
+      ["פיתות", 2],
+    ]);
+  });
+});
+
+describe("amounts stick to the right food", () => {
+  const read = (t: string) => foldSalad(t, parseFood(t).items).map((i) => [i.foodId, i.quantity]);
+  it("reads 'חביתה של 2 ביצים' and '2 פיתות' too", () => {
+    expect(read("אכלתי חביתה של 2 ביצים\n2 פיתות\nסלט קטן\nחצי כוס מיץ תפוזים")).toEqual([
+      ["omelette", 1],
+      ["pita", 2],
+      ["salad", 1],
+      ["orange_juice", 0.5],
+    ]);
+    expect(itemLabel({ item_name: "סלט קטן", quantity: 1, unit: "קערה (140 ג׳)" })).toBe("קערת סלט קטן");
+  });
+  it("reads orgil's breakfast: one omelette of 2 eggs, a pita, a small salad and half a cup of juice", () => {
+    const t = "אכלתי חביתה 2 ביצים\nפיתה\nסלט קטן\nוחצי כוס מיץ תפוזים";
+    const r = parseFood(t);
+    expect(read(t)).toEqual([
+      ["omelette", 1],
+      ["pita", 1],
+      ["salad", 1],
+      ["orange_juice", 0.5],
+    ]);
+    expect(r.items[0].item_name).toBe("חביתה (2 ביצים)");
+    expect(r.items[2].grams).toBeLessThan(r.items[2].grams / 0.7);
+    expect(r.unknown).toEqual([]);
+  });
+  it("an omelette of 3 eggs is one and a half usual omelettes, and eggs on their own stay eggs", () => {
+    expect(read("חביתה מ-3 ביצים")).toEqual([["omelette", 1.5]]);
+    expect(read("חביתה, 2 ביצים")).toEqual([["omelette", null], ["egg", 2]].map(([f, q]) => [f, q ?? 1]));
+  });
+  it("still reads 'and a half' of the food before", () => {
+    expect(read("ביצה וחצי")).toEqual([["egg", 1.5]]);
+    expect(read("2 וחצי כוסות אורז")[0]).toEqual(["rice", 2.5]);
   });
 });
