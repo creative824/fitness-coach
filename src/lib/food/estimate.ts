@@ -46,7 +46,7 @@ export function classifyGeminiError(status: number, body: string): "bad_key" | "
 
 /**
  * Fast answers: Gemini models think by default, which adds seconds and can hit the timeout
- * (gemini-flash-latest timed out at 25 s in production). 2.5 takes a token budget, 3.x and the
+ * (gemini-flash-latest timed out at 25 s in production; the call now gives up after 12 s so the rule parser answers sooner). 2.5 takes a token budget, 3.x and the
  * "-latest" aliases take a level. A model that rejects the option is retried without it.
  */
 export function thinkingFor(model: string) {
@@ -101,7 +101,7 @@ export async function understandMeal(text: string): Promise<UnderstandMealResult
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": key },
         body,
-        signal: AbortSignal.timeout(25_000),
+        signal: AbortSignal.timeout(12_000),
         cache: "no-store",
       });
       if (!res.ok) {
