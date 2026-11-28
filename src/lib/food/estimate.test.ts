@@ -23,6 +23,25 @@ describe("Gemini errors", () => {
     expect(classifyGeminiError(400, "Unknown name thinkingConfig")).toBe("next_model");
   });
 
+  it("asks the newest models for minimal thinking, and retries the same model without it if rejected", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "abc");
+    const calls: { url: string; body: { generationConfig: { thinkingConfig?: unknown } } }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        calls.push({ url, body: JSON.parse(String(init.body)) });
+        return calls.length === 1 ? new Response('{"error":{"message":"Unknown name \\"thinkingLevel\\""}}', { status: 400 }) : reply(good);
+      }),
+    );
+    const r = await estimateMeal("חביתה");
+    expect(r.ok).toBe(true);
+    expect(calls).toHaveLength(2);
+    expect(calls[0].url).toContain("gemini-3.8-flash");
+    expect(calls[0].body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: "minimal" });
+    expect(calls[1].url).toBe(calls[0].url);
+    expect(calls[1].body.generationConfig.thinkingConfig).toBeUndefined();
+  });
+
   it("moves to the next model when one is over quota, and trims the key", async () => {
     vi.stubEnv("GEMINI_API_KEY", ' "abc" \n');
     const calls: { url: string; key: string | null }[] = [];
