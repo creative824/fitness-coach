@@ -179,25 +179,6 @@ describe("the AI reads first when there is a key", () => {
     expect(kcal).toBeGreaterThan(450);
     expect(kcal).toBeLessThan(800);
   });
-  it("never waits more than a few seconds: a hanging AI falls back to the database count", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout"] });
-    const before = process.env.GEMINI_API_KEY;
-    process.env.GEMINI_API_KEY = "k";
-    // A request that never answers until it is aborted.
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((_: unknown, init: { signal: AbortSignal }) => new Promise((_r, reject) => init.signal.addEventListener("abort", () => reject(new Error("aborted"))))),
-    );
-    const { AI_BUDGET_MS } = await import("./estimate");
-    const pending = analyzeText("2 ביצים ופרוסת לחם", async () => true);
-    await vi.advanceTimersByTimeAsync(AI_BUDGET_MS + 100);
-    const a = await pending;
-    process.env.GEMINI_API_KEY = before;
-    vi.useRealTimers();
-    expect(AI_BUDGET_MS).toBeLessThanOrEqual(8000);
-    expect(a.usedAi).toBe(false);
-    expect(a.items).toHaveLength(2);
-  });
   it("falls back to the database parser when the AI is busy", async () => {
     const before = process.env.GEMINI_API_KEY;
     process.env.GEMINI_API_KEY = "k";

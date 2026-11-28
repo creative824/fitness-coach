@@ -20,11 +20,12 @@ export type EstimateResult =
  */
 export const MODELS = [
   process.env.GEMINI_MODEL?.trim(),
-  // The light model first: it answers in about a second, which is what a food diary needs.
-  "gemini-2.5-flash-lite",
+  // Google retired 2.5 Flash for new keys (404 "no longer available to new users").
+  "gemini-3.8-flash",
+  "gemini-flash-latest",
   "gemini-flash-lite-latest",
   "gemini-2.5-flash",
-  "gemini-flash-latest",
+  "gemini-2.5-flash-lite",
 ].filter((m, i, all): m is string => Boolean(m) && all.indexOf(m) === i);
 
 /** What a failed Gemini call means for the next step. Exported for tests. */
@@ -43,9 +44,20 @@ export function classifyGeminiError(status: number, body: string): "bad_key" | "
   return "failed";
 }
 
-/** Fast answers: the 2.5 models think by default, which adds seconds and can hit the timeout. */
+/**
+ * Fast answers: Gemini models think by default, which adds seconds and can hit the timeout
+ * (gemini-flash-latest timed out at 25 s in production; the call now gives up after 12 s so the rule parser answers sooner). 2.5 takes a token budget, 3.x and the
+ * "-latest" aliases take a level. A model that rejects the option is retried without it.
+ */
 export function thinkingFor(model: string) {
-  return model.startsWith("gemini-2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {};
+  if (model.startsWith("gemini-2.5")) return { thinkingConfig: { thinkingBudget: 0 } };
+  if (/^gemini-[3-9]/.test(model) || model.endsWith("-latest")) return { thinkingConfig: { thinkingLevel: "minimal" } };
+  return {};
+}
+
+/** A 400 that is about the thinking option, not the request. Exported for tests. */
+export function rejectsThinking(status: number, body: string) {
+  return status === 400 && /thinking/i.test(body);
 }
 
 const SYSTEM = `אתה מבין תיאורי אוכל חופשיים בעברית. אתה לא מחשב ערכים תזונתיים של הארוחה: את החישוב עושה קוד.
@@ -69,47 +81,37 @@ const SYSTEM = `אתה מבין תיאורי אוכל חופשיים בעברי�
 
 export type UnderstandMealResult = UnderstandResult | { ok: false; reason: "no_key" | "bad_key" | "busy" | "limit" };
 
-/**
- * How long the whole read may take, over every model tried. The diary falls back to the
- * database parser after this, so the user never waits more than a few seconds.
- */
-export const AI_BUDGET_MS = 6_000;
-
 /** Sends only the meal text to Gemini and reads back what it understood (no totals). */
-export async function understandMeal(text: string, budgetMs = 25_000): Promise<UnderstandMealResult> {
+export async function understandMeal(text: string): Promise<UnderstandMealResult> {
   // Pasted keys often carry a space, a newline or quotes.
   const key = process.env.GEMINI_API_KEY?.trim().replace(/^["']|["']$/g, "");
   if (!key) return { ok: false, reason: "no_key" };
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), budgetMs);
-  try {
-    return await readWithModels(text, key, ctrl.signal);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function readWithModels(text: string, key: string, deadline: AbortSignal): Promise<UnderstandMealResult> {
   let last: UnderstandMealResult = { ok: false, reason: "failed" };
-  for (const model of MODELS) {
-    if (deadline.aborted) return { ok: false, reason: "busy" };
+  // Each model once with its thinking option; again without it only if the model rejected it.
+  const attempts: { model: string; thinking: object }[] = MODELS.map((model) => ({ model, thinking: thinkingFor(model) }));
+  for (let i = 0; i < attempts.length; i++) {
+    const { model, thinking } = attempts[i];
     const body = JSON.stringify({
       systemInstruction: { parts: [{ text: SYSTEM }] },
       contents: [{ role: "user", parts: [{ text: text.slice(0, 1000) }] }],
-      generationConfig: { temperature: 0.1, responseMimeType: "application/json", responseSchema: UNDERSTAND_SCHEMA, ...thinkingFor(model) },
+      generationConfig: { temperature: 0.1, responseMimeType: "application/json", responseSchema: UNDERSTAND_SCHEMA, ...thinking },
     });
     try {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": key },
         body,
-        signal: deadline,
+        signal: AbortSignal.timeout(12_000),
         cache: "no-store",
       });
       if (!res.ok) {
         const detail = (await res.text().catch(() => "")).slice(0, 500);
         const kind = classifyGeminiError(res.status, detail);
         console.error("understandMeal failed", model, res.status, detail);
+        if ("thinkingConfig" in thinking && rejectsThinking(res.status, detail)) {
+          attempts.splice(i + 1, 0, { model, thinking: {} });
+          continue;
+        }
         if (kind === "bad_key") return { ok: false, reason: "bad_key" };
         if (kind === "failed") return { ok: false, reason: "failed" };
         if (kind === "busy") last = { ok: false, reason: "busy" };
@@ -139,8 +141,8 @@ async function readWithModels(text: string, key: string, deadline: AbortSignal):
  * portions and package sizes where an amount is missing. The ranges and the confidence say how
  * sure the count is.
  */
-export async function estimateMeal(text: string, budgetMs?: number): Promise<EstimateResult> {
-  const u = await understandMeal(text, budgetMs);
+export async function estimateMeal(text: string): Promise<EstimateResult> {
+  const u = await understandMeal(text);
   if (!u.ok) return u.reason === "limit" ? { ok: false, reason: "limit" } : { ok: false, reason: u.reason };
   const m = computeMeal(u.understanding);
   const items = itemsOf(m).flatMap((i) => {

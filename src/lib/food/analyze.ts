@@ -1,6 +1,6 @@
 import "server-only";
 import { asksFor, type Ask } from "./asks";
-import { AI_BUDGET_MS, estimateMeal } from "./estimate";
+import { estimateMeal } from "./estimate";
 import { foldSalad } from "./diary";
 import type { FoodItem } from "./items";
 import { parseFood, toFoodItem } from "./parse";
@@ -26,8 +26,7 @@ export interface Analysis {
  *    how much of each, what a dish was made of ("חביתה של 2 ביצים" is one omelette), recipes and
  *    pots. It only understands the words: the numbers are counted in code from the food database
  *    (recipe.ts), with Gemini's own per-100 g guess only for a food no source has.
- *    It gets a few seconds at most (AI_BUDGET_MS); after that the database count is used.
- * 2. Without the AI (no key, daily limit, busy, too slow, an error), the database parser reads it
+ * 2. Without the AI (no key, daily limit, busy, an error), the database parser reads it
  *    (parse.ts), at once and for free, and the user is asked about what it does not know.
  */
 export async function analyzeText(text: string, allowAi: () => Promise<boolean>): Promise<Analysis> {
@@ -38,7 +37,7 @@ export async function analyzeText(text: string, allowAi: () => Promise<boolean>)
   if (!process.env.GEMINI_API_KEY) return { ...base, aiProblem: local.unknown.length ? "no_key" : null };
   if (!(await allowAi())) return { ...base, aiProblem: local.unknown.length ? "limit" : null };
 
-  const ai = await estimateMeal(text, AI_BUDGET_MS);
+  const ai = await estimateMeal(text);
   if (ai.ok) return { items: ai.items, question: ai.question, asks: [], unknown: [], notFood: false, usedAi: true, aiProblem: null };
   if (ai.reason === "not_food") return { ...base, unknown: items.length ? [] : local.unknown, notFood: !items.length, usedAi: true };
   return { ...base, aiProblem: local.unknown.length ? ai.reason : null };
