@@ -1,14 +1,12 @@
 import { Lightbulb, Utensils } from "lucide-react";
 import Link from "next/link";
 
-const fmt = (n: number) => Math.round(n).toLocaleString("he-IL");
-
 /**
  * The food on the home screen: what was eaten today and a meal idea. Adding is the floating
  * "+ הוספת מנה" button.
  * No menu: nothing appears here that the user did not add.
  */
-export function HomeFood({ meals, kcal, protein, target, showNumbers }: { meals: number; kcal: number; protein: number; target: number | null; showNumbers: boolean }) {
+export function HomeFood({ meals }: { meals: number }) {
   return (
     <section aria-labelledby="home-food" className="flex flex-col gap-3 rounded-[var(--radius-card)] bg-surface p-4 shadow-[var(--shadow-card)] ring-1 ring-ink/[0.04]">
       <Link href="/progress?r=day" className="flex items-center justify-between gap-2 rounded-lg">
@@ -18,22 +16,9 @@ export function HomeFood({ meals, kcal, protein, target, showNumbers }: { meals:
         </h2>
         <span className="text-sm text-ink-muted">
           {meals ? (
-            showNumbers ? (
-              <>
-                <span className="num font-semibold text-ink">{fmt(kcal)}</span>
-                {target ? (
-                  <>
-                    {" "}
-                    מתוך <span className="num">{fmt(target)}</span>
-                  </>
-                ) : null}{" "}
-                קל׳ · <span className="num">{fmt(protein)}</span> ג׳ חלבון
-              </>
-            ) : (
-              <>
-                <span className="num">{meals}</span> מנות היום
-              </>
-            )
+            <>
+              <span className="num font-semibold text-ink">{meals}</span> {meals === 1 ? "מנה" : "מנות"} ביומן
+            </>
           ) : (
             "עדיין לא הוספת מנות להיום"
           )}
