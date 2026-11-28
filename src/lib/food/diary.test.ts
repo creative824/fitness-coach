@@ -170,3 +170,28 @@ describe("when the AI joins in", () => {
     expect(JSON.stringify(fetchMock.mock.calls[0])).toContain("יצאו 10 פרוסות");
   });
 });
+
+describe("amounts stick to the right food", () => {
+  const read = (t: string) => foldSalad(t, parseFood(t).items).map((i) => [i.foodId, i.quantity]);
+  it("reads orgil's breakfast: one omelette of 2 eggs, a pita, a small salad and half a cup of juice", () => {
+    const t = "אכלתי חביתה 2 ביצים\nפיתה\nסלט קטן\nוחצי כוס מיץ תפוזים";
+    const r = parseFood(t);
+    expect(read(t)).toEqual([
+      ["omelette", 1],
+      ["pita", 1],
+      ["salad", 1],
+      ["orange_juice", 0.5],
+    ]);
+    expect(r.items[0].item_name).toBe("חביתה (2 ביצים)");
+    expect(r.items[2].grams).toBeLessThan(r.items[2].grams / 0.7);
+    expect(r.unknown).toEqual([]);
+  });
+  it("an omelette of 3 eggs is one and a half usual omelettes, and eggs on their own stay eggs", () => {
+    expect(read("חביתה מ-3 ביצים")).toEqual([["omelette", 1.5]]);
+    expect(read("חביתה, 2 ביצים")).toEqual([["omelette", null], ["egg", 2]].map(([f, q]) => [f, q ?? 1]));
+  });
+  it("still reads 'and a half' of the food before", () => {
+    expect(read("ביצה וחצי")).toEqual([["egg", 1.5]]);
+    expect(read("2 וחצי כוסות אורז")[0]).toEqual(["rice", 2.5]);
+  });
+});

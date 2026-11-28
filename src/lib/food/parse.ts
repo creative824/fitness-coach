@@ -135,6 +135,8 @@ const FRIED = new Set(["מטוגן", "מטוגנת", "מטוגנים", "מטוג
 const NEGATE = new Set(["בלי", "ללא", "בלא", "חוץ"]);
 const WITH = new Set(["עם", "ועם", "בתוספת", "ובתוספת", "ותוספת", "תוספת"]);
 const HALF_MORE = new Set(["וחצי"]);
+/** Egg dishes whose usual portion (one omelette, one serving) is made of two eggs. */
+const TWO_EGG_DISHES = new Set(["omelette", "scrambled", "shakshuka"]);
 
 /** Fried versions of foods. Other foods get about 6 g of absorbed oil per 100 g. */
 const FRIED_OF: Record<string, string> = { potato: "fries", potato_boiled: "fries", egg: "egg_fried", fish: "fish_fried", eggplant: "eggplant_fried", chicken_breast: "schnitzel", veg: "veg_stir", veg_cooked: "veg_stir" };
@@ -289,6 +291,8 @@ export function parseFood(text: string): ParseResult {
   let lastFried = false;
   /** The previous token closed a food (or its unit), so a number right here may be its amount. */
   let afterFood: boolean = false;
+  /** Where the last food's words ended, to see what stands between it and the next food. */
+  let lastFoodEnd = -1;
 
   const resetPending = () => {
     pendingQty = null;
@@ -352,18 +356,43 @@ export function parseFood(text: string): ParseResult {
         i += m.len - 1;
         continue;
       }
+      // "חביתה 2 ביצים", "חביתה מ-3 ביצים": the eggs are what the omelette was made of, not more food.
+      const between = tokens.slice(lastFoodEnd, i);
+      if (
+        m.food.id === "egg" &&
+        prev &&
+        TWO_EGG_DISHES.has(prev.food.id) &&
+        pendingQty !== null &&
+        between.every((x) => numberOf(x) !== null || ["", "מ", "של"].includes(x.replace(/-/g, "")) || WITH.has(x))
+      ) {
+        prev.qty = Math.round(((prev.qty ?? 1) * pendingQty) / 2 * 100) / 100;
+        prev.unit = prev.unit ?? (prev.food.u.pc ? "pc" : null);
+        prev.label = `${prev.label} (${pendingQty} ביצים)`;
+        resetPending();
+        withNext = false;
+        afterFood = true;
+        i += m.len - 1;
+        lastFoodEnd = i + 1;
+        continue;
+      }
       drafts.push({ food: m.food, label: m.label, qty: pendingQty, unit: pendingUnit, size: pendingSize, fried: false, addonOf: withNext ? (prev?.food ?? null) : null });
       resetPending();
       withNext = false;
       lastFried = false;
       afterFood = true;
       i += m.len - 1;
+      lastFoodEnd = i + 1;
       continue;
     }
 
     if (HALF_MORE.has(t)) {
       flushUnknown();
-      if (pendingQty !== null || pendingUnit !== null) pendingQty = (pendingQty ?? 1) + 0.5;
+      // "סלט, וחצי כוס מיץ": a half of what comes next (a unit, or a food without its own "ו"),
+      // not "and a half" more of the salad.
+      const next = tokens[i + 1];
+      const startsNew = pendingQty === null && pendingUnit === null && next !== undefined && (unitOf(next) !== null || (matchFood(tokens, i + 1) !== null && !next.startsWith("ו")));
+      if (startsNew) pendingQty = 0.5;
+      else if (pendingQty !== null || pendingUnit !== null) pendingQty = (pendingQty ?? 1) + 0.5;
       else if (drafts.length) {
         const d = drafts[drafts.length - 1];
         d.qty = (d.qty ?? (d.unit ? 1 : gramsFor(d.food, null, null).qty)) + 0.5;
